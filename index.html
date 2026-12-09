@@ -31,6 +31,24 @@ input,select{width:100%;margin:7px 0}.actions{display:flex;gap:8px;flex-wrap:wra
 .choice-db{background:linear-gradient(135deg,#1d70ff,#1642b5)}.choice-blue{background:linear-gradient(135deg,#42d600,#087b34)}.choice-solo{background:linear-gradient(135deg,#bb13d8,#6500a4)}
 #gameScreen{display:none}.back-home{margin:0 0 8px;background:#1a2947}
 @media(min-width:600px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.album-book{background:linear-gradient(100deg,#123b70 0 11%,#07519a 11% 13%,#0b2443 13% 100%);border:5px solid #1262ad;border-radius:8px;padding:12px 10px 14px 15px;box-shadow:0 12px 25px #0008;touch-action:pan-y}
+.album-top{text-align:center;margin:0 auto 12px;max-width:290px}
+.album-page-label{display:inline-block;background:#5d472a;color:#fff4d8;border-radius:20px;padding:4px 24px;font-weight:900;margin-bottom:7px}
+.album-progress{height:24px;border-radius:18px;background:#18202a;border:3px solid #e8f4ff;overflow:hidden;position:relative}
+.album-progress-fill{height:100%;background:linear-gradient(90deg,#7cc5ff,#347bd9);width:0}
+.album-progress-text{position:absolute;inset:0;text-align:center;line-height:18px;font-weight:900}
+.album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;background:#142b45;padding:7px;border:3px solid #0c65b5;border-radius:4px}
+.album-slot{aspect-ratio:.72;min-width:0;background:#293440;border:3px solid #101e2d;border-radius:7px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.album-slot.owned{padding:3px;background:#15273d}
+.album-slot .card{width:100%;height:100%;min-height:0;padding:5px 4px;border-radius:5px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;box-shadow:none}
+.album-slot .card h3{font-size:clamp(10px,2.7vw,14px);line-height:1.05;margin:3px 0;overflow-wrap:anywhere}
+.album-slot .card .role,.album-slot .card .power-label{font-size:9px}
+.album-slot .card .stars{font-size:10px;letter-spacing:0}
+.album-slot .locked-number{font-size:clamp(22px,6vw,36px);font-weight:900;color:#8b929a}
+.album-swipe-hint{text-align:center;color:#c5d8ed;font-size:12px;margin:10px 0 0}
+@media(min-width:600px){.album-book{max-width:560px;margin:auto}.album-grid{gap:10px;padding:10px}.album-slot .card{padding:8px}.album-slot .card h3{font-size:15px}}
+
 </style>
 </head>
 <body>
@@ -59,7 +77,11 @@ input,select{width:100%;margin:7px 0}.actions{display:flex;gap:8px;flex-wrap:wra
  <hr style="border-color:#30415c;margin:16px 0">
  <div id="shop"></div><div id="pulls" class="cards"></div>
 </section>
-<section id="album" class="panel hidden"><h2>📚 Dein Album</h2><p class="muted">Nur Karten aus dem ausgewählten Universum.</p><div id="albumCards" class="cards"></div></section>
+<section id="album" class="panel hidden"><h2>📚 Dein Sammelalbum</h2><p class="muted">Wische nach links oder rechts, um durch die Seiten zu blättern.</p>
+<div class="album-book" id="albumBook">
+ <div class="album-top"><div class="album-page-label" id="albumPageLabel">Page 1</div><div class="album-progress"><div class="album-progress-fill" id="albumProgressFill"></div><div class="album-progress-text" id="albumProgressText">0/9</div></div></div>
+ <div id="albumGrid" class="album-grid"></div><div class="album-swipe-hint">← Wischen zum Blättern →</div>
+</div></section>
 <section id="arena" class="panel hidden"><h2>⚔️ Arena</h2><p>Stelle dein Team zusammen, indem du Karten sammelst. Für einen Arenakampf brauchst du mindestens eine Karte.</p><div id="teamPower" class="muted"></div><button class="primary" id="fight">Arenakampf starten</button><div id="battleResult"></div></section>
 <section id="quests" class="panel hidden"><h2>📜 Quests</h2><p class="muted">Erledige Aufgaben und verdiene AP.</p><div id="questList"></div></section>
 <div class="panel muted">Dein Fortschritt wird auf diesem Gerät im Browser gespeichert. Die kostenlose Pack-Zeit läuft pro Universum separat.</div>
@@ -79,8 +101,9 @@ const sell=[10,30,100,350,1000], rarityClass=["r1","r2","r3","r4","r5"];
 let db=JSON.parse(localStorage.getItem("acl_save")||"{}");
 for(const u of universes) if(!db[u]) db[u]={coins:500,ap:0,cards:[],freeAt:0,quests:[]};
 let current=universes[0];
+let albumPage=0;
 function enterUniverse(name){
- current=name;
+ current=name; albumPage=0;
  document.getElementById("universe").value=name;
  document.getElementById("startScreen").classList.add("hidden");
  document.getElementById("gameHeader").classList.remove("hidden");
@@ -104,11 +127,53 @@ function openPack(tier,free=false){let s=state();if(!free&&s.coins<costs[tier]){
 function sellCard(id){let s=state(),i=s.cards.findIndex(c=>String(c.id)===id);if(i<0)return;let c=s.cards.splice(i,1)[0];s.coins+=sell[c.rarity-1];save()}
 function render(){let s=state();document.getElementById("coins").textContent=s.coins;document.getElementById("ap").textContent=s.ap;document.getElementById("count").textContent=s.cards.length;
  document.getElementById("shop").innerHTML=costs.map((v,i)=>`<div class="row" style="margin:8px 0"><div><b>${i+1}★ Pack</b><div class="muted">${sizes[i]} Karten · ${v} Coins</div></div><button onclick="openPack(${i})">Kaufen</button></div>`).join("");
- document.getElementById("albumCards").innerHTML=s.cards.length?s.cards.map(cardHTML).join(""):"<p class='muted'>Noch keine Karten. Öffne dein erstes Pack!</p>";
+ renderAlbum();
  let ready=Date.now()>=s.freeAt;document.getElementById("free").disabled=!ready;document.getElementById("timer").textContent=ready?"Bereit!":`Nächstes Gratis-Pack in ${Math.ceil((s.freeAt-Date.now())/60000)} Min.`;
  document.getElementById("teamPower").textContent=`Deine stärksten Karten: ${s.cards.slice().sort((a,b)=>b.power-a.power).slice(0,5).map(c=>c.name+" ("+c.power+")").join(", ")||"Noch keine Karten"}`;
  document.getElementById("questList").innerHTML=[["Öffne 1 Pack",10],["Sammle 3 Karten",15],["Gewinne 1 Arenakampf",20]].map((q,i)=>`<div class="row" style="margin:10px 0"><span>${q[0]} <span class="muted">(+${q[1]} AP)</span></span><button ${s.quests.includes(i)?"disabled":""} onclick="claimQuest(${i})">${s.quests.includes(i)?"Erledigt":"Abholen"}</button></div>`).join("");
 }
+
+function changeAlbumPage(delta){
+ const totalPages=Math.max(1,Math.ceil(catalogs[current].length/9));
+ const next=Math.max(0,Math.min(totalPages-1,albumPage+delta));
+ if(next===albumPage)return;
+ albumPage=next;
+ renderAlbum();
+}
+function renderAlbum(){
+ const pool=catalogs[current], ownedNames=new Set(state().cards.map(c=>c.name));
+ const totalPages=Math.max(1,Math.ceil(pool.length/9));
+ albumPage=Math.min(albumPage,totalPages-1);
+ const start=albumPage*9, pageItems=pool.slice(start,start+9);
+ let owned=0;
+ document.getElementById("albumGrid").innerHTML=pageItems.map((item,i)=>{
+   const index=start+i, found=ownedNames.has(item[0]);
+   if(found) owned++;
+   const card=state().cards.find(c=>c.name===item[0]);
+   return found
+    ? `<div class="album-slot owned"><div class="card"><div class="stars ${rarityClass[(card?.rarity||1)-1]}">${"★".repeat(card?.rarity||1)}</div><h3>${item[0]}</h3><div class="role">${item[1]}</div><div class="power-label">Kraft ${card?.power||"—"}</div></div></div>`
+    : `<div class="album-slot"><span class="locked-number">${index+1}</span></div>`;
+ }).join("");
+ document.getElementById("albumPageLabel").textContent=`Page ${albumPage+1}`;
+ document.getElementById("albumProgressText").textContent=`${owned}/${pageItems.length}`;
+ document.getElementById("albumProgressFill").style.width=`${pageItems.length?owned/pageItems.length*100:0}%`;
+}
+let albumTouchStartX=0,albumTouchStartY=0;
+document.addEventListener("DOMContentLoaded",()=>{
+ const book=document.getElementById("albumBook");
+ if(!book)return;
+ book.addEventListener("touchstart",e=>{
+  if(!e.touches||!e.touches.length)return;
+  albumTouchStartX=e.touches[0].clientX; albumTouchStartY=e.touches[0].clientY;
+ },{passive:true});
+ book.addEventListener("touchend",e=>{
+  if(!e.changedTouches||!e.changedTouches.length)return;
+  const dx=e.changedTouches[0].clientX-albumTouchStartX;
+  const dy=e.changedTouches[0].clientY-albumTouchStartY;
+  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.25)changeAlbumPage(dx<0?1:-1);
+ },{passive:true});
+});
+
 function claimQuest(i){let s=state();if(s.quests.includes(i))return;let valid=i===0|| (i===1&&s.cards.length>=3)||(i===2&&(s.wins||0)>0);if(!valid){alert("Diese Quest ist noch nicht erfüllt.");return}s.quests.push(i);s.ap+=[10,15,20][i];save()}
 document.getElementById("universe").addEventListener("change",e=>{current=e.target.value;document.getElementById("pulls").innerHTML="";render()});
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll("main>section").forEach(s=>s.classList.add("hidden"));document.getElementById(b.dataset.tab).classList.remove("hidden")});
